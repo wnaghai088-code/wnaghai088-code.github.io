@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge"> <!-- 强制IE使用最新渲染模式 -->
+<title>内部批量测试数据生成器</title>
+<!-- 1. 替换为支持IE的React版本（React 17，最后一个支持IE的版本） -->
+<script src="https://unpkg.com/react@17/umd/react.development.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@17/umd/react-dom.development.js" crossorigin></script>
+<script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+<!-- 2. 引入ES6+语法兼容库（polyfill） -->
+<script src="https://cdn.jsdelivr.net/npm/es6-promise@4/dist/es6-promise.auto.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/core-js@3.6.5/client/core.min.js"></script>
+<style>
+  /* 恢复数据生成器页面的原有布局（不居中） */
+  body { 
+    font-family: Arial, sans-serif; 
+    padding: 10px; 
+    background: #f5f5f5; 
+    margin: 0;
+    min-height: 100vh;
+  }
+  .card { 
+    background: #fff; 
+    padding: 15px; 
+    border-radius: 12px; 
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1); 
+    max-width: 1400px; 
+    margin: 20px auto; 
+  }
+  h2 { 
+    margin-bottom: 20px; 
+    color: #333; 
+    text-align: center; 
+    font-size: 1.5rem;
+  }
+  .controls, .global, .batch, .info { 
+    display: -ms-flexbox; /* IE兼容：flex 前缀 */
+    display: flex; 
+    -ms-flex-wrap: wrap; /* IE兼容：flex-wrap */
+    flex-wrap: wrap; 
+    gap: 10px; 
+    margin-bottom: 15px; 
+    -ms-align-items: center; /* IE兼容：align-items */
+    align-items: center; 
+    -ms-justify-content: center; /* IE兼容：justify-content */
+    justify-content: center;
+  }
+  .controls label, .global label, .batch label, .info label { 
+    display: -ms-flexbox; /* IE兼容：flex */
+    display: flex; 
+    -ms-flex-direction: column; /* IE兼容：flex-direction */
+    flex-direction: column; 
+    font-size: 14px; 
+    color: #555; 
+    -ms-flex: 1; /* IE兼容：flex */
+    flex: 1;
+    min-width: 120px;
+  }
+  input[type="number"], input[type="text"], input[type="date"], input[type="password"], select { 
+    padding: 8px 10px; 
+    border-radius: 6px; 
+    border: 1px solid #ccc; 
+    font-size: 14px; 
+    width: 100%;
+    box-sizing: border-box;
+  }
+  button { 
+    padding: 8px 16px; 
+    border: none; 
+    border-radius: 6px; 
+    cursor: pointer; 
+    font-size: 14px; 
+    transition: 0.2s; 
+    -ms-flex: 1; /* IE兼容：flex */
+    flex: 1;
+    min-width: 120px;
+  }
+  button:hover { opacity: 0.85; }
+  .btn-generate { background-color: #3b82f6; color: white; }
+  .btn-export { background-color: #10b981; color: white; }
+  .btn-apply { background-color: #8b5cf6; color: white; }
+  .btn-login { background-color: #ef4444; color: white; width: 100%; max-width: 180px; margin-top: 10px; }
+  
+  .table-container {
+    overflow-x: auto;
+    margin-top: 10px;
+  }
+  table { 
+    border-collapse: collapse; 
+    width: 100%; 
+    min-width: 640px;
+    background: #fff; 
+    border-radius: 8px; 
+    overflow: hidden; 
+  }
+  th, td { 
+    border-bottom: 1px solid #e5e7eb; 
+    padding: 8px 12px; 
+    font-size: 14px; 
+    text-align: center; 
+  }
+  td input { 
+    width: 100%; 
+    padding: 6px 8px; 
+    border-radius: 6px; 
+    border: 1px solid #ccc; 
+    text-align: right; 
+    box-sizing: border-box;
+  }
+  tbody tr:hover { background-color: #f0f9ff; }
+  td.num { text-align: right; font-family: monospace; }
+  
+  /* 美化后的密码登录界面样式（兼容IE） */
+  .login-container {
+    min-height: 100vh;
+    display: -ms-flexbox; /* IE兼容：flex */
+    display: flex; 
+    -ms-align-items: center; /* IE兼容：align-items */
+    align-items: center; 
+    -ms-justify-content: center; /* IE兼容：justify-content */
+    justify-content: center;
+    padding: 20px;
+    /* IE兼容：gradient 前缀 + 简化渐变 */
+    background: #f5f7fa;
+    background: -ms-linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  }
+  .password-box { 
+    text-align: center; 
+    padding: 50px 40px;
+    max-width: 420px;
+    width: 100%;
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+    border-radius: 16px;
+    background: white;
+    position: relative;
+    overflow: hidden;
+  }
+  .password-box::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 6px;
+    /* IE兼容：gradient 前缀 */
+    background: -ms-linear-gradient(90deg, #3b82f6, #8b5cf6);
+    background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  }
+  .password-box h2 {
+    color: #2c3e50;
+    margin-bottom: 35px;
+    font-size: 1.8rem;
+    position: relative;
+    padding-bottom: 15px;
+  }
+  .password-box h2:after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    -ms-transform: translateX(-50%); /* IE兼容：transform */
+    transform: translateX(-50%);
+    width: 60px;
+    height: 3px;
+    background: #3b82f6;
+  }
+  .password-input-group {
+    position: relative;
+    margin-bottom: 30px;
+  }
+  /* IE兼容：替换SVG为按钮（IE不支持SVG内联事件） */
+  .password-toggle-btn {
+    position: absolute;
+    right: 15px;
+    top: 50%;
+    -ms-transform: translateY(-50%); /* IE兼容：transform */
+    transform: translateY(-50%);
+    width: 24px;
+    height: 24px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+    margin: 0;
+    min-width: auto; /* 清除之前的flex最小宽度 */
+  }
+  .password-toggle-btn img {
+    width: 100%;
+    height: 100%;
+    vertical-align: middle;
+  }
+  .password-box input[type="password"],
+  .password-box input[type="text"] {
+    padding: 14px 15px;
+    font-size: 16px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+    max-width: 100%;
+  }
+  .password-box input[type="password"]:focus,
+  .password-box input[type="text"]:focus {
+    outline: none;
+    border-color: #3b82f6;
+    /* IE兼容：box-shadow 简化（IE对rgba支持有限） */
+    box-shadow: 0 0 0 3px #e6f0ff;
+  }
+  .error { 
+    color: #dc2626; 
+    margin-top: 15px;
+    padding: 10px 15px;
+    border-radius: 6px;
+    background: #fee2e2;
+    font-size: 14px;
+    /* IE兼容：animation 替换为JS控制（IE对@keyframes支持有限） */
+  }
+  .tip { 
+    color: #64748b; 
+    font-size: 13px; 
+    margin-top: 25px; 
+    text-align:center;
+    line-height: 1.6;
+  }
+  .total { 
+    margin-top: 10px; 
+    font-weight: bold; 
+    text-align: right; 
+    font-size: 16px; 
+    padding: 10px;
+  }
+  .btn-login {
+    background-color: #3b82f6;
+    color: white;
+    padding: 14px;
+    font-size: 16px;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+    margin-top: 15px;
+    font-weight: 500;
+  }
+  .btn-login:hover {
+    background-color: #2563eb;
+    -ms-transform: translateY(-2px); /* IE兼容：transform */
+    transform: translateY(-2px);
+    opacity: 1;
+    /* IE兼容：box-shadow 简化 */
+    box-shadow: 0 4px 12px #cce0ff;
+  }
+
+  /* IE兼容：媒体查询语法不变，但内部属性需加前缀 */
+  @media (max-width: 768px) {
+    .controls, .global, .batch, .info {
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    
+    h2 {
+      font-size: 1.2rem;
+      margin-bottom: 15px;
+    }
+    
+    .controls label, .global label, .batch label, .info label {
+      min-width: 45%;
+      margin-bottom: 5px;
+    }
+    
+    button {
+      min-width: 45%;
+      padding: 10px;
+      font-size: 15px;
+    }
+    
+    .password-box {
+      margin: 15px;
+      padding: 30px 20px;
+    }
+    
+    .password-box h2 {
+      font-size: 1.5rem;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .controls label, .global label, .batch label, .info label {
+      min-width: 100%;
+    }
+    
+    button {
+      min-width: 100%;
+      margin-bottom: 5px;
+    }
+    
+    .total {
+      font-size: 14px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- 3. 引入密码显示/隐藏的图标（替换SVG，兼容IE） -->
+<img id="eye-open" src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/icons/eye-fill.svg" style="display:none;" alt="显示密码">
+<img id="eye-close" src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/icons/eye-slash-fill.svg" style="display:none;" alt="隐藏密码">
+
+<script type="text/babel">
+// 4. 兼容IE：使用React 17的render方法（React 18的createRoot不支持IE）
+const { useState, useMemo } = React;
+
+function App() {
+  // 兼容IE：使用var声明变量（IE对const/let支持有限，需依赖polyfill）
+  var [loggedIn, setLoggedIn] = useState(false);
+  var [password, setPassword] = useState('');
+  var [showPassword, setShowPassword] = useState(false);
+  var [error, setError] = useState('');
+  var [exportStatus, setExportStatus] = useState('');
+
+  var [rows, setRows] = useState([]);
+  var [count, setCount] = useState(10);
+  var [startNo, setStartNo] = useState(1);
+  var [endNo, setEndNo] = useState('');
+  var [phonePrefix, setPhonePrefix] = useState('');
+  var [startDate, setStartDate] = useState('2025-01-01');
+  var [endDate, setEndDate] = useState('2025-12-31');
+
+  var [globalQuantity, setGlobalQuantity] = useState('');
+  var [globalPrice, setGlobalPrice] = useState('');
+  var [globalAmount, setGlobalAmount] = useState('');
+
+  var [batchQuantity, setBatchQuantity] = useState('');
+  var [batchPrice, setBatchPrice] = useState('');
+  var [batchAmount, setBatchAmount] = useState('');
+  var [selectedRows, setSelectedRows] = useState(new Set());
+
+  var PASSWORD = '123456';
+  var PREFIXES = ["130","131","132","133","134","135","136","137","138","139","150","151","152","153","155","156","157","158","159","166","167","170","171","172","173","175","176","177","178","180","181","182","183","184","185","186","187","188","189","198","199"];
+
+  // 兼容IE：使用function声明函数（避免箭头函数）
+  function handleLogin() {
+    if(password === PASSWORD) { 
+      setLoggedIn(true); 
+      setError(''); 
+    } else {
+      setError('密码错误，请重试！');
+      // 兼容IE：手动实现错误抖动（替换CSS animation）
+      var errorEl = document.querySelector('.error');
+      if (errorEl) {
+        errorEl.style.transform = 'translateX(-5px)';
+        setTimeout(function() { errorEl.style.transform = 'translateX(5px)'; }, 125);
+        setTimeout(function() { errorEl.style.transform = 'translateX(-5px)'; }, 250);
+        setTimeout(function() { errorEl.style.transform = 'translateX(0)'; }, 375);
+      }
+    }
+  }
+
+  // 密码显示/隐藏切换（兼容IE：避免SVG内联事件）
+  function togglePasswordVisibility() {
+    setShowPassword(!showPassword);
+  }
+
+  // 兼容IE：useMemo正常使用（依赖core-js polyfill）
+  var maxPhoneCount = useMemo(function() {
+    var prefixes = phonePrefix ? [phonePrefix] : PREFIXES;
+    return prefixes.length * 9000;
+  }, [phonePrefix]);
+
+  var timeRangeSeconds = useMemo(function() {
+    var start = new Date(startDate).getTime();
+    var end = new Date(endDate).getTime();
+    return Math.floor((end - start) / 1000);
+  }, [startDate, endDate]);
+
+  function generateRows() {
+    var newRows = [];
+    var usedLast4 = new Set(rows.map(function(r) { return r.last4; }));
+    var usedTimes = new Set(rows.map(function(r) { return new Date(r.visitTime).getTime(); }));
+
+    var total = count;
+    if(endNo && endNo >= startNo) {
+      total = endNo - startNo + 1;
+    }
+
+    for(var i = 0; i < total; i++) {
+      var prefix = phonePrefix || PREFIXES[Math.floor(Math.random() * PREFIXES.length)];
+
+      var last4;
+      do { 
+        last4 = Math.floor(1000 + Math.random() * 9000); 
+      } while(usedLast4.has(last4));
+      usedLast4.add(last4);
+
+      var timestamp, tSec;
+      var startSec = new Date(startDate).getTime();
+      var endSec = new Date(endDate).getTime();
+      do { 
+        timestamp = new Date(startSec + Math.random() * (endSec - startSec)); 
+        tSec = timestamp.getTime(); 
+      } while(usedTimes.has(tSec));
+      usedTimes.add(tSec);
+
+      // 兼容IE：日期格式化（避免模板字符串，用字符串拼接）
+      var year = timestamp.getFullYear();
+      var month = (timestamp.getMonth() + 1).toString().padStart(2, '0');
+      var day = timestamp.getDate().toString().padStart(2, '0');
+      var hours = timestamp.getHours().toString().padStart(2, '0');
+      var minutes = timestamp.getMinutes().toString().padStart(2, '0');
+      var seconds = timestamp.getSeconds().toString().padStart(2, '0');
+      var timeStr = year + '/' + month + '/' + day + ' ' + hours + ':' + minutes + ':' + seconds;
+
+      newRows.push({
+        id: startNo + i,
+        prefix: prefix,
+        last4: last4,
+        phone: prefix + '****' + last4, // 避免模板字符串
+        visitTime: timeStr,
+        quantity: 1,
+        price: 0,
+        amount: 0
+      });
+    }
+    setRows(function(prev) { return prev.concat(newRows); }); // 避免扩展运算符
+  }
+
+  function handleChange(index, field, value) {
+    var newRows = rows.slice(); // 兼容IE：替换[...rows]为slice()
+    if(['quantity','price','amount'].includes(field)) {
+      newRows[index][field] = Number(value);
+    } else if(field === 'prefix') {
+      newRows[index].prefix = value;
+      newRows[index].phone = value + '****' + newRows[index].last4;
+    } else if(field === 'last4') {
+      newRows[index].last4 = value;
+      newRows[index].phone = newRows[index].prefix + '****' + value;
+    } else {
+      newRows[index][field] = value;
+    }
+    setRows(newRows);
+  }
+
+  function applyGlobal() {
+    setRows(rows.map(function(r) {
+      return {
+        ...r,
+        quantity: globalQuantity !== '' ? Number(globalQuantity) : r.quantity,
+        price: globalPrice !== '' ? Number(globalPrice) : r.price,
+        amount: globalAmount !== '' ? Number(globalAmount) : r.amount
+      };
+    }));
+  }
+
+  function applyBatch() {
+    var newRows = rows.slice();
+    // 兼容IE：Set遍历需用forEach（依赖polyfill）
+    selectedRows.forEach(function(idx) {
+      if(batchQuantity !== '') newRows[idx].quantity = Number(batchQuantity);
+      if(batchPrice !== '') newRows[idx].price = Number(batchPrice);
+      if(batchAmount !== '') newRows[idx].amount = Number(batchAmount);
+    });
+    setRows(newRows);
+  }
+
+  function exportCSV() {
+    if (rows.length === 0) {
+      setExportStatus('没有数据可导出，请先生成数据');
+      setTimeout(function() { setExportStatus(''); }, 3000);
+      return;
+    }
+
+    try {
+      var header = ['序号', '手机号', '访问时间', '次数', '单价(元)', '金额(元)'];
+      
+      var formattedRows = rows.map(function(r) {
+        return [
+          r.id,
+          r.phone,
+          "'" + r.visitTime, // 避免模板字符串
+          Number(r.quantity).toString(),
+          Number(r.price).toFixed(2),
+          Number(r.amount || r.quantity * r.price).toFixed(2)
+        ];
+      });
+      
+      var csvRows = [header].concat(formattedRows); // 避免扩展运算符
+      var csvContent = csvRows.map(function(row) {
+        return row.map(function(cell) {
+          if (typeof cell === 'string' && (cell.includes(',') || cell.includes('"') || cell.includes('\n'))) {
+            return '"' + cell.replace(/"/g, '""') + '"'; // 避免模板字符串
+          }
+          return cell;
+        }).join(',');
+      }).join('\r\n');
+      
+      // 兼容IE：Blob构造函数（依赖polyfill）
+      var blob = new Blob(['\uFEFF' + csvContent], { 
+        type: 'text/csv;charset=utf-8;' 
+      });
+      
+      // 兼容IE：使用msSaveOrOpenBlob（IE特有方法）
+      if (window.navigator.msSaveOrOpenBlob) {
+        window.navigator.msSaveOrOpenBlob(blob, '测试数据_' + new Date().toLocaleDateString() + '.csv');
+      } else {
+        var url = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = url;
+        link.download = '测试数据_' + new Date().toLocaleDateString() + '.csv';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+      
+      setExportStatus('CSV文件导出成功！');
+      setTimeout(function() { setExportStatus(''); }, 2000);
+    } catch (err) {
+      setExportStatus('导出失败: ' + err.message); // 避免模板字符串
+      setTimeout(function() { setExportStatus(''); }, 3000);
+      console.error('导出CSV出错:', err);
+    }
+  }
+
+  var totalAmount = useMemo(function() {
+    return rows.reduce(function(sum, r) {
+      return sum + (r.amount || r.quantity * r.price);
+    }, 0).toFixed(2);
+  }, [rows]);
+
+  if(!loggedIn){
+    return (
+      <div className="login-container">
+        <div className="password-box">
+          <h2>内部批量测试数据生成器</h2>
+          <p className="tip">此系统仅用于内部测试，不得用于违法或商业用途</p>
+          <div className="password-input-group">
+            <input 
+              type={showPassword ? "text" : "password"} 
+              value={password} 
+              onChange={function(e) { setPassword(e.target.value); }} 
+              placeholder="请输入密码"
+              autoComplete="off"
+            />
+            {/* 兼容IE：用按钮替换SVG，绑定点击事件 */}
+            <button 
+              className="password-toggle-btn" 
+              onClick={togglePasswordVisibility}
+              title={showPassword ? "隐藏密码" : "显示密码"}
+            >
+              {/* 显示对应图标 */}
+              {showPassword ? (
+                <img src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/icons/eye-slash-fill.svg" alt="隐藏密码" />
+              ) : (
+                <img src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/icons/eye-fill.svg" alt="显示密码" />
+              )}
+            </button>
+          </div>
+          <button className="btn-login" onClick={handleLogin}>登录系统</button>
+          {error && <div className="error">{error}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card">
+      <h2>内部批量测试数据生成器</h2>
+
+      <div className="controls">
+        <label>数量: <input type="number" value={count} onChange={function(e) { setCount(Number(e.target.value)); }} /></label>
+        <label>起始序号: <input type="number" value={startNo} onChange={function(e) { setStartNo(Number(e.target.value)); }} /></label>
+        <label>结束序号: <input type="number" value={endNo} onChange={function(e) { setEndNo(Number(e.target.value)); }} placeholder="留空使用数量"/></label>
+        <label>手机号前缀: 
+          <select value={phonePrefix} onChange={function(e) { setPhonePrefix(e.target.value); }}>
+            <option value="">随机</option>
+            {PREFIXES.map(function(p) { 
+              return <option key={p} value={p}>{p}</option>; 
+            })}
+          </select>
+        </label>
+        <label>开始日期: <input type="date" value={startDate} onChange={function(e) { setStartDate(e.target.value); }} /></label>
+        <label>结束日期: <input type="date" value={endDate} onChange={function(e) { setEndDate(e.target.value); }} /></label>
+        <button className="btn-generate" onClick={generateRows}>生成</button>
+        <button className="btn-export" onClick={exportCSV}>导出 CSV</button>
+      </div>
+      
+      {exportStatus && (
+        <div style={{ 
+          textAlign: 'center', 
+          margin: '10px 0', 
+          padding: '8px', 
+          borderRadius: '4px',
+          backgroundColor: exportStatus.includes('成功') ? '#dcfce7' : '#fee2e2',
+          color: exportStatus.includes('成功') ? '#166534' : '#dc2626'
+        }}>
+          {exportStatus}
+        </div>
+      )}
+
+      <div className="info">
+        <label>手机号最大可生成数量: {maxPhoneCount} 个</label>
+        <label>时间范围总秒数: {timeRangeSeconds} 秒</label>
+      </div>
+
+      <div className="global">
+        <label>全局次数: <input type="number" value={globalQuantity} onChange={function(e) { setGlobalQuantity(e.target.value); }} /></label>
+        <label>全局单价: <input type="number" value={globalPrice} onChange={function(e) { setGlobalPrice(e.target.value); }} /></label>
+        <label>全局金额: <input type="number" value={globalAmount} onChange={function(e) { setGlobalAmount(e.target.value); }} /></label>
+        <button className="btn-apply" onClick={applyGlobal}>应用到所有行</button>
+      </div>
+
+      <div className="batch">
+        <label>批量修改选中行 - 次数: <input type="number" value={batchQuantity} onChange={function(e) { setBatchQuantity(e.target.value); }} /></label>
+        <label>单价: <input type="number" value={batchPrice} onChange={function(e) { setBatchPrice(e.target.value); }} /></label>
+        <label>金额: <input type="number" value={batchAmount} onChange={function(e) { setBatchAmount(e.target.value); }} /></label>
+        <button className="btn-apply" onClick={applyBatch}>应用到选中行</button>
+      </div>
+
+      <div className="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>选中</th>
+              <th>序号</th>
+              <th>手机号</th>
+              <th>访问时间</th>
+              <th>次数</th>
+              <th>单价</th>
+              <th>金额</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(function(r, i) {
+              return (
+                <tr key={i}>
+                  <td><input type="checkbox" checked={selectedRows.has(i)} 
+                    onChange={function(e) {
+                      var newSet = new Set(selectedRows);
+                      if(e.target.checked) {
+                        newSet.add(i);
+                      } else {
+                        newSet.delete(i);
+                      }
+                      setSelectedRows(newSet);
+                    }} 
+                  /></td>
+                  <td className="num">{r.id}</td>
+                  <td>{r.phone}</td>
+                  <td>{r.visitTime}</td>
+                  <td><input type="number" value={r.quantity} onChange={function(e) { handleChange(i, 'quantity', e.target.value); }} /></td>
+                  <td><input type="number" value={r.price} onChange={function(e) { handleChange(i, 'price', e.target.value); }} /></td>
+                  <td><input type="number" value={r.amount} onChange={function(e) { handleChange(i, 'amount', e.target.value); }} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="total">总金额: ¥{totalAmount}</div>
+    </div>
+  );
+}
+
+// 兼容IE：使用ReactDOM.render（React 18的createRoot不支持IE）
+ReactDOM.render(<App />, document.getElementById('root'));
+</script>
+</body>
+</html>
